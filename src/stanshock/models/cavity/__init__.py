@@ -14,6 +14,13 @@ offline tabulation in #132).
 
 from __future__ import annotations
 
+from stanshock.models.cavity.pasr import (
+    AdvanceResult,
+    InflowStream,
+    ParticleEnsemble,
+    Recycler,
+    increment_age,
+)
 from stanshock.models.cavity.rtd import (
     EmpiricalRTD,
     ExponentialRTD,
@@ -24,10 +31,15 @@ from stanshock.models.cavity.rtd import (
 )
 
 __all__ = [
+    "AdvanceResult",
     "EmpiricalRTD",
     "ExponentialRTD",
     "GammaRTD",
+    "InflowStream",
     "InverseGaussianRTD",
+    "ParticleEnsemble",
     "RecirculationRTD",
+    "Recycler",
     "ResidenceTimeDistribution",
+    "increment_age",
 ]
