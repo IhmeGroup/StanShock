@@ -14,6 +14,7 @@ offline tabulation in #132).
 
 from __future__ import annotations
 
+from stanshock.models.cavity.mixing import IEM, MixingModel, ModifiedCurl
 from stanshock.models.cavity.pasr import (
     AdvanceResult,
     InflowStream,
@@ -31,12 +32,15 @@ from stanshock.models.cavity.rtd import (
 )
 
 __all__ = [
+    "IEM",
     "AdvanceResult",
     "EmpiricalRTD",
     "ExponentialRTD",
     "GammaRTD",
     "InflowStream",
     "InverseGaussianRTD",
+    "MixingModel",
+    "ModifiedCurl",
     "ParticleEnsemble",
     "RecirculationRTD",
     "Recycler",
