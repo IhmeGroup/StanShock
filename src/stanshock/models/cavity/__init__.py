@@ -18,6 +18,7 @@ from stanshock.models.cavity.mixing import IEM, MixingModel, ModifiedCurl
 from stanshock.models.cavity.pasr import (
     AdvanceResult,
     InflowStream,
+    PartiallyStirredReactor,
     ParticleEnsemble,
     Recycler,
     increment_age,
@@ -41,6 +42,7 @@ __all__ = [
     "InverseGaussianRTD",
     "MixingModel",
     "ModifiedCurl",
+    "PartiallyStirredReactor",
     "ParticleEnsemble",
     "RecirculationRTD",
     "Recycler",
