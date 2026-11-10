@@ -340,3 +340,79 @@ def test_save_restore_roundtrips_exactly(tmp_path: Path) -> None:
     assert restored.favre_mean("T") == pytest.approx(
         reactor.favre_mean("T"), rel=1.0e-6
     )
+
+
+class _BrokenNet:
+    """Stands in for a reused ReactorNet left unusable by an earlier failure."""
+
+    initial_time = 0.0
+
+    def reinitialize(self) -> None:
+        pass
+
+    def advance(self, _time: float) -> None:
+        msg = "integrator left in a bad state"
+        raise ct.CanteraError(msg)
+
+
+def _reacting_reactor(n: int) -> PartiallyStirredReactor:
+    """A reactor whose parcels are hot unburnt mixture, so chemistry visibly acts."""
+    physics = _physics()
+    reactor = PartiallyStirredReactor(
+        physics,
+        ExponentialRTD(2.0e-3),
+        IEM(),
+        pressure=P_ATM,
+        tau_mix=0.7e-3,
+        n_particles=n,
+        seed=1,
+    )
+    gas = physics.gas
+    gas.set_equivalence_ratio(1.0, FUEL, OX)
+    gas.TP = 1500.0, P_ATM
+    reactor.initialize_from_state(np.full(n, gas.enthalpy_mass), np.tile(gas.Y, (n, 1)))
+    return reactor
+
+
+def test_reaction_recovers_from_a_broken_reactor() -> None:
+    # A failure must not silently disable chemistry for the parcels after it:
+    # the reactor is rebuilt, the parcel retried, and results match a clean run.
+    n = 8
+    reference = _reacting_reactor(n)
+    broken = _reacting_reactor(n)
+    y_initial = broken.ensemble.mass_fractions.copy()
+    broken._net = _BrokenNet()
+
+    reference._react(1.0e-5)
+    broken._react(1.0e-5)
+
+    assert broken.reaction_recoveries == 1
+    assert broken.reaction_failures == 0
+    assert not np.allclose(broken.ensemble.mass_fractions, y_initial)  # chemistry acted
+    assert np.allclose(
+        broken.ensemble.mass_fractions,
+        reference.ensemble.mass_fractions,
+        rtol=1.0e-6,
+        atol=1.0e-10,
+    )
+
+
+def test_reaction_skips_a_parcel_that_fails_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    n = 5
+    reactor = _reacting_reactor(n)
+    y_initial = reactor.ensemble.mass_fractions.copy()
+    rebuild = reactor._build_chemistry
+
+    def rebuild_still_broken() -> None:
+        rebuild()
+        reactor._net = _BrokenNet()
+
+    monkeypatch.setattr(reactor, "_build_chemistry", rebuild_still_broken)
+    reactor._net = _BrokenNet()
+    reactor._react(1.0e-5)
+
+    assert reactor.reaction_failures == n
+    assert reactor.reaction_recoveries == 0
+    assert np.array_equal(reactor.ensemble.mass_fractions, y_initial)

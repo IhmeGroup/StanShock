@@ -372,17 +372,17 @@ class PartiallyStirredReactor:
         self.ensemble = ParticleEnsemble(n_particles, n_species)
         self.recycler = Recycler(rtd)
         self._initialized = False
-        self.reaction_failures = 0  # count of skipped (failed) particle integrations
+        self.reaction_failures = 0  # parcels left unreacted after a retry also failed
+        self.reaction_recoveries = (
+            0  # failures fixed by rebuilding the reactor and retrying
+        )
 
         # Batched (h, P, Y) -> (T, rho) evaluation for statistics.
         self._sol = ct.SolutionArray(physics.gas, shape=(n_particles,))
 
         # Dedicated constant-pressure reactor for finite-rate chemistry.
-        self._react_gas = ct.Solution(
-            mechanism if mechanism is not None else physics.gas.source
-        )
-        self._reactor = ct.IdealGasConstPressureReactor(self._react_gas, clone=False)
-        self._net = ct.ReactorNet([self._reactor])
+        self._mechanism = mechanism if mechanism is not None else physics.gas.source
+        self._build_chemistry()
 
     # -- initialization -----------------------------------------------------
 
@@ -505,31 +505,55 @@ class PartiallyStirredReactor:
 
     # -- stepping -----------------------------------------------------------
 
+    def _build_chemistry(self) -> None:
+        """(Re)create the Solution, reactor and network used for chemistry."""
+        self._react_gas = ct.Solution(self._mechanism)
+        self._reactor = ct.IdealGasConstPressureReactor(self._react_gas, clone=False)
+        self._net = ct.ReactorNet([self._reactor])
+
+    def _integrate_parcel(
+        self, enthalpy: float, mass_fractions: Array, dt: float
+    ) -> Array | None:
+        """Integrate one parcel at constant pressure; ``None`` if it fails."""
+        gas = self._react_gas
+        try:
+            gas.HPY = enthalpy, self.pressure, mass_fractions
+            self._reactor.syncState()
+            self._net.initial_time = 0.0
+            self._net.reinitialize()
+            self._net.advance(dt)
+        except ct.CanteraError:
+            return None
+        result = gas.Y
+        return result if np.all(np.isfinite(result)) else None
+
     def _react(self, dt: float) -> None:
         """Advance each particle's composition by constant-pressure chemistry.
 
         Enthalpy is held fixed (an adiabatic constant-pressure reactor conserves
         specific enthalpy); only the composition changes.
 
-        A particle whose integration fails (e.g. a stiff, near-extinction state
-        for which CVODES reports a non-finite derivative) is left unchanged and
-        counted in ``self.reaction_failures``, mirroring Bonanni's warn-and-skip
-        behaviour so one bad particle cannot abort the whole run.
+        The reactor and network are reused across parcels for speed. If a
+        parcel's integration fails, the reused objects may be left in a bad
+        state, so they are rebuilt and the parcel is retried once (counted in
+        ``reaction_recoveries`` when that succeeds). A parcel that fails twice is
+        left unchanged and counted in ``reaction_failures``, mirroring
+        Bonanni's warn-and-skip so one bad parcel cannot abort a run - and,
+        because of the rebuild, cannot silently disable chemistry for the
+        parcels after it.
         """
-        gas = self._react_gas
         enthalpy = self.ensemble.enthalpy
         mass_fractions = self.ensemble.mass_fractions
         for ip in range(self.ensemble.n_particles):
-            gas.HPY = enthalpy[ip], self.pressure, mass_fractions[ip]
-            self._reactor.syncState()
-            self._net.initial_time = 0.0
-            self._net.reinitialize()
-            try:
-                self._net.advance(dt)
-            except ct.CanteraError:
-                self.reaction_failures += 1
-                continue
-            mass_fractions[ip] = gas.Y
+            result = self._integrate_parcel(enthalpy[ip], mass_fractions[ip], dt)
+            if result is None:
+                self._build_chemistry()
+                result = self._integrate_parcel(enthalpy[ip], mass_fractions[ip], dt)
+                if result is None:
+                    self.reaction_failures += 1
+                    continue
+                self.reaction_recoveries += 1
+            mass_fractions[ip] = result
 
     def advance(
         self, dt: float, pressure: float, inflow_streams: list[InflowStream]
