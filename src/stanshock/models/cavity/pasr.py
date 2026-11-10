@@ -372,6 +372,7 @@ class PartiallyStirredReactor:
         self.ensemble = ParticleEnsemble(n_particles, n_species)
         self.recycler = Recycler(rtd)
         self._initialized = False
+        self.reaction_failures = 0  # count of skipped (failed) particle integrations
 
         # Batched (h, P, Y) -> (T, rho) evaluation for statistics.
         self._sol = ct.SolutionArray(physics.gas, shape=(n_particles,))
@@ -509,6 +510,11 @@ class PartiallyStirredReactor:
 
         Enthalpy is held fixed (an adiabatic constant-pressure reactor conserves
         specific enthalpy); only the composition changes.
+
+        A particle whose integration fails (e.g. a stiff, near-extinction state
+        for which CVODES reports a non-finite derivative) is left unchanged and
+        counted in ``self.reaction_failures``, mirroring Bonanni's warn-and-skip
+        behaviour so one bad particle cannot abort the whole run.
         """
         gas = self._react_gas
         enthalpy = self.ensemble.enthalpy
@@ -518,7 +524,11 @@ class PartiallyStirredReactor:
             self._reactor.syncState()
             self._net.initial_time = 0.0
             self._net.reinitialize()
-            self._net.advance(dt)
+            try:
+                self._net.advance(dt)
+            except ct.CanteraError:
+                self.reaction_failures += 1
+                continue
             mass_fractions[ip] = gas.Y
 
     def advance(
