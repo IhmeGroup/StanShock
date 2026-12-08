@@ -8,9 +8,10 @@ variance:
 
 This is the IEM definition and the one used for Eq. (6) of
 
-    M. Bonanni, B. Norris, M. Ihme, "Analysis of residence time distribution in
+    M. Bonanni, A. Norris, M. Ihme, "Analysis of residence time distribution in
     a cavity-stabilized scramjet combustor," Proc. Combust. Inst. 40 (2024)
-    105690.  Zenodo: doi:10.5281/zenodo.15226175.
+    105690, doi:10.1016/j.proci.2024.105690.  Code archived on Zenodo,
+    doi:10.5281/zenodo.15226175.
 
 Each model mixes the particle *scalar vector* :math:`[h, Y_0, \dots, Y_{ns-1}]`
 (mass-specific enthalpy and species mass fractions) in place, mass-weighted so the
@@ -110,10 +111,12 @@ class IEM(MixingModel):
 
     .. math:: \frac{d\phi_i}{dt} = -\frac{1}{2\,\tau_\mathrm{mix}}(\phi_i - \bar\phi),
 
-    integrated explicitly over the sub-step.  The factor 1/2 is exactly what
-    makes the scalar variance decay at :math:`1/\tau_\mathrm{mix}`
-    (:math:`\sigma^2 \to \sigma^2(1 - \tfrac12 dt/\tau_\mathrm{mix})^2`).  IEM is
-    deterministic and carries no internal state.
+    integrated exactly over the sub-step (the mean is constant under IEM), so
+    :math:`\phi_i - \bar\phi` decays by :math:`e^{-dt/(2\tau_\mathrm{mix})}`.
+    The factor 1/2 is exactly what makes the scalar variance decay at
+    :math:`1/\tau_\mathrm{mix}` (:math:`\sigma^2 \to \sigma^2
+    e^{-dt/\tau_\mathrm{mix}}`), for any sub-step size.  IEM is deterministic
+    and carries no internal state.
     """
 
     def mix(
@@ -129,8 +132,8 @@ class IEM(MixingModel):
         scalars = _stack(enthalpy, mass_fractions)
         total_mass = float(np.sum(mass))
         mean = np.sum(mass[:, None] * scalars, axis=0) / total_mass
-        coefficient = 0.5 * dt / tau_mix
-        scalars -= coefficient * (scalars - mean[None, :])
+        decay = np.exp(-0.5 * dt / tau_mix)
+        scalars = mean[None, :] + decay * (scalars - mean[None, :])
         _unstack(scalars, enthalpy, mass_fractions)
 
 
@@ -199,15 +202,24 @@ class ModifiedCurl(MixingModel):
         i2 = rng.integers(0, n, size=n_pairs)
         a = rng.random(n_pairs)
 
-        w1 = mass[i1]
-        w2 = mass[i2]
-        pair_mean = (w1[:, None] * scalars[i1] + w2[:, None] * scalars[i2]) / (w1 + w2)[
-            :, None
-        ]
-        d1 = a[:, None] * (pair_mean - scalars[i1])
-        d2 = a[:, None] * (pair_mean - scalars[i2])
-        # Scatter-add handles particles selected in more than one pair.
-        np.add.at(scalars, i1, d1)
-        np.add.at(scalars, i2, d2)
+        distinct = i1 != i2
+        i1, i2, a = i1[distinct], i2[distinct], a[distinct]
+
+        while i1.size > 0:
+            slots = np.empty(2 * i1.size, dtype=np.int64)
+            slots[0::2] = i1
+            slots[1::2] = i2
+            first = np.zeros(slots.size, dtype=bool)
+            first[np.unique(slots, return_index=True)[1]] = True
+            ready = first[0::2] & first[1::2]
+
+            p, q, f = i1[ready], i2[ready], a[ready, None]
+            wp = mass[p][:, None]
+            wq = mass[q][:, None]
+            pair_mean = (wp * scalars[p] + wq * scalars[q]) / (wp + wq)
+            scalars[p] += f * (pair_mean - scalars[p])
+            scalars[q] += f * (pair_mean - scalars[q])
+
+            i1, i2, a = i1[~ready], i2[~ready], a[~ready]
 
         _unstack(scalars, enthalpy, mass_fractions)

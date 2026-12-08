@@ -1,9 +1,10 @@
 """Partially-stirred reactor: particles, inflow/outflow, mixing, reaction.
 
 A Python port of Matthew Bonanni's C++ PaSR (``IhmeGroup/PaSR``, MIT, Copyright
-(c) 2023 Laboratory of Fluids in Complex Environments), following M. Bonanni, B.
+(c) 2023 Laboratory of Fluids in Complex Environments), following M. Bonanni, A.
 Norris, M. Ihme, Proc. Combust. Inst. 40 (2024) 105690
-(doi:10.5281/zenodo.15226175).
+(doi:10.1016/j.proci.2024.105690; code archived on Zenodo,
+doi:10.5281/zenodo.15226175).
 
 This module provides:
 

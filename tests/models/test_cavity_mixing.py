@@ -8,6 +8,7 @@ Y]`` identically, so enthalpy is a convenient tracer).  These tests check:
   convention (independent confirmation of the derived factor);
 * mixing + recycling gives the steady variance of Bonanni Eq. (6);
 * mixing conserves the mean scalar;
+* mixing keeps every scalar within the range of the initial values;
 * the fractional pair-count accumulator is unbiased.
 """
 
@@ -173,6 +174,35 @@ def test_modified_curl_reset_and_state_roundtrip() -> None:
     assert model.get_state()["pair_remainder"] == 0.0
     model.set_state(state)
     assert model.get_state() == state
+
+
+@pytest.mark.parametrize(
+    "model",
+    [IEM(), ModifiedCurl(convention="variance"), ModifiedCurl(convention="bonanni")],
+    ids=["iem", "curl-variance", "curl-bonanni"],
+)
+def test_mixing_stays_bounded(model: MixingModel) -> None:
+    """Mixing never moves a scalar outside the range of the initial values.
+
+    The sub-step is large (``dt = tau_mix / 2``) so that many particles are
+    drawn into more than one modified-Curl pair per call.  Each pair move must
+    act on current values; summing moves computed from the same starting values
+    would let such a particle overshoot (e.g. a negative mass fraction).
+    """
+    rng = np.random.default_rng(3)
+    n = 2000
+    tau_mix = 1.0e-3
+    mass = np.ones(n)
+    for _ in range(50):
+        y0 = rng.random(n)
+        enthalpy = np.zeros(n)
+        mass_fractions = np.column_stack([y0, 1.0 - y0])
+        lower = mass_fractions.min(axis=0)
+        upper = mass_fractions.max(axis=0)
+        model.mix(enthalpy, mass_fractions, mass, 0.5 * tau_mix, tau_mix, rng)
+        assert np.all(mass_fractions.min(axis=0) >= lower - 1.0e-12)
+        assert np.all(mass_fractions.max(axis=0) <= upper + 1.0e-12)
+        np.testing.assert_allclose(mass_fractions.sum(axis=1), 1.0, atol=1.0e-12)
 
 
 def test_invalid_convention_raises() -> None:

@@ -3,9 +3,10 @@
 A Python port of Matthew Bonanni's C++ PaSR code (``IhmeGroup/PaSR``, MIT,
 Copyright (c) 2023 Laboratory of Fluids in Complex Environments), following
 
-    M. Bonanni, B. Norris, M. Ihme, "Analysis of residence time distribution in
+    M. Bonanni, A. Norris, M. Ihme, "Analysis of residence time distribution in
     a cavity-stabilized scramjet combustor," Proc. Combust. Inst. 40 (2024)
-    105690.  Zenodo: doi:10.5281/zenodo.15226175.
+    105690, doi:10.1016/j.proci.2024.105690.  Code archived on Zenodo,
+    doi:10.5281/zenodo.15226175.
 
 The reactor is grid-independent and knows nothing about the surrounding flow; it
 is designed to be driven by a caller (for later coupling in sub-issue #131 and
