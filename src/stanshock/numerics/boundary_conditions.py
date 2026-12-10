@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Generic, Literal, TypedDict, TypeVar
 
 from stanshock.physics.fluid_base import FluidState
@@ -174,15 +174,23 @@ class AdiabaticWallFace(ExtrapolateFace):
         return target
 
 
+ScalarReference: TypeAlias = float | Callable[[float], float] | None
+CompositionReference: TypeAlias = (
+    Array | Sequence[float] | Callable[[float], Array | Sequence[float]] | None
+)
 ReferenceStateType: TypeAlias = tuple[
-    float | None, float | None, float | None, Array | Sequence[float] | None
+    ScalarReference,
+    ScalarReference,
+    ScalarReference,
+    CompositionReference,
 ]
 
 
 class SpecifiedFace(ExtrapolateFace):
     """Fully or partially specify the fluid state at the boundary face.
 
-    Unspecified properties will be extrapolated from interior cells.
+    Unspecified properties will be extrapolated from interior cells. A callable
+    reference property is evaluated with the current solver time on every update.
     """
 
     def __init__(
@@ -197,18 +205,28 @@ class SpecifiedFace(ExtrapolateFace):
     def update(self, time: float, target: FluidState) -> FluidState:
         target = super().update(time, target)
 
-        if self.reference_state[0] is not None:
+        density, velocity, pressure, composition = self.reference_state
+
+        if density is not None:
             assert target.density is not None
-            target.density[self.idx_exterior] = self.reference_state[0]
-        if self.reference_state[1] is not None:
+            target.density[self.idx_exterior] = (
+                density(time) if callable(density) else density
+            )
+        if velocity is not None:
             assert target.velocity is not None
-            target.velocity[self.idx_exterior] = self.reference_state[1]
-        if self.reference_state[2] is not None:
+            target.velocity[self.idx_exterior] = (
+                velocity(time) if callable(velocity) else velocity
+            )
+        if pressure is not None:
             assert target.pressure is not None
-            target.pressure[self.idx_exterior] = self.reference_state[2]
-        if self.reference_state[3] is not None:
+            target.pressure[self.idx_exterior] = (
+                pressure(time) if callable(pressure) else pressure
+            )
+        if composition is not None:
             assert target.composition is not None
-            target.composition[self.idx_exterior] = self.reference_state[3]
+            target.composition[self.idx_exterior] = (
+                composition(time) if callable(composition) else composition
+            )
 
         return target
 
