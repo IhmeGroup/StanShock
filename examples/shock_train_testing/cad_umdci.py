@@ -14,14 +14,13 @@ from stanshock.models.wall_models import (
 from stanshock.numerics.boundary_conditions import BCInput, SpecifiedFace
 from stanshock.physics.cantera_interface import CanteraInterface
 from stanshock.processing.initialize import InitializeRiemannProblem
-from stanshock.processing.plot import get_variable_info_map
 from stanshock.system.geometry import Box
 
 ###############################################################################
-#              Edelman, 2023, Assessment of Pseudoshock Models... JPP         #
+#              UMDCI isolator, Edelman 2023, J. Propuls. Power               #
 ###############################################################################
 ### Data ###
-data_dir = Path(__file__).resolve().parents[3] / "data"
+data_dir = Path(__file__).resolve().parents[2] / "data"
 plt.style.use(data_dir / "stylelib" / "publication.mplstyle")
 mech = data_dir / "mechanisms" / "N2O2HeAr.yaml"
 piv_data = data_dir / "validation" / "cad_umdci_piv.csv"
@@ -30,11 +29,8 @@ piv_data = data_dir / "validation" / "cad_umdci_piv.csv"
 case_dir = Path()
 figdir = case_dir / "figures"
 animdir = figdir / "anim"
-csvdir = figdir / "csv"
 figdir.mkdir(exist_ok=True)
 animdir.mkdir(exist_ok=True)
-csvdir.mkdir(exist_ok=True)
-test_figdir = case_dir / "test_figs"
 
 
 ### Geometry ###
@@ -45,7 +41,7 @@ geometry = Box(xf=x, h=H, w=W)
 
 ### Boundary Conditions ###
 gas = ct.Solution(mech)
-physics = CanteraInterface(gas)
+physics_model = CanteraInterface(gas)
 X_air = {"N2": 0.79, "O2": 0.21}
 
 
@@ -61,43 +57,47 @@ gas2 = ct.Solution(mech)
 gas2.TPX = T2, p2, X_air
 u2 = M2 * gas2.sound_speed
 
+t_iso = 2.35e-3  # isolator acoustic time [Edelman thesis, Sec. 2.1.1]
+t_hold, t_ramp = 2.0 * t_iso, 0.1 * t_iso
+
+
+def p_outlet(t: float) -> float:
+    return p1 + (p2 - p1) * np.clip((t - t_hold) / t_ramp, 0.0, 1.0)
+
+
 BC_inlet = SpecifiedFace(
     location="left", reference_state=(gas1.density, u1, gas1.P, gas1.Y)
 )
-BC_outlet = SpecifiedFace(location="right", reference_state=(None, None, p2, None))
+BC_outlet = SpecifiedFace(
+    location="right", reference_state=(None, None, p_outlet, None)
+)
 BCs: BCInput = {"left": [BC_inlet], "right": [BC_outlet]}
 
 
 ### Initialization ###
-x_shock = L / 2
-init = InitializeRiemannProblem(geometry, physics, (gas1, u1), (gas2, u2), x_shock)
+x_shock = L / 10
+init = InitializeRiemannProblem(
+    geometry, physics_model, (gas1, u1), (gas2, u2), x_shock
+)
 
 
 ### Sim params ###
 interval = 10
-tFinal = 2e-3
+tFinal = 5.0 * t_iso
 
-variable_info_map = get_variable_info_map(physics)
 wall_models = (CompressibleInertSkinFriction(), CompressibleHeatFlux())
 
-plot_variables = ["mach", "density", "pressure", "temperature"]
 
 ss = Combustor(
     geometry=geometry,
-    wall_temperature=None,
     wall_models=wall_models,
-    include_pseudoshock=True,
+    include_shock_train=True,
     initialization=init,
     boundary_conditions=BCs,
-    physics=physics,
-    cfl=1.0,
+    physics=physics_model,
     output_every=interval,
-    plot_state_interval=interval,
-    plot_state_variables=plot_variables,
-    plot_state_variable_info_map=variable_info_map,
     use_double_flux=False,
 )
-
 
 ss.advance_simulation(tFinal)
 
@@ -111,10 +111,10 @@ xlabel, xlims, xticks = r"$x/H~[\mathrm{-}]$", [0.0, 9.0], np.arange(0, 10.0)
 
 
 # Measured data
-pseudoshock = ss.pseudoshock
-x_sf = np.array(pseudoshock.x_sf).flatten()
+shock_train = ss.shock_train
+x_sf = np.array(shock_train.x_sf).flatten()
 
-p_sf = physics.get_pressure(pseudoshock.state_0)
+p_sf = shock_train.p1[-1]
 xH_local_exp, p_p1_exp, M_exp, _ = np.genfromtxt(
     piv_data,
     delimiter=",",
@@ -129,8 +129,8 @@ idx = ss.geometry.idx_cells
 xH = ss.geometry.xc[idx] / H
 
 state = ss.state[idx]
-p = 1e-3 * physics.get_pressure(state)
-M = physics.get_velocity(state) / physics.get_sound_speed(state)
+p = state.pressure / 1e3
+M = state.velocity / ss.physics.get_sound_speed(state)
 
 fig, axs = plt.subplots(1, 2, figsize=(6, 3))
 stanshock_data = [p, M]
@@ -152,6 +152,3 @@ for ax, y_ss, y_exp, ylabel, ylim in zip(
 
 fig.tight_layout()
 fig.savefig(animdir / "umdci_validation.png", bbox_inches="tight", dpi=300)
-
-for diagram in ss.xt_diagrams:
-    diagram.plot(figdir=animdir)
