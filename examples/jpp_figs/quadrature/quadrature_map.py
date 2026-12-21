@@ -43,7 +43,6 @@ D_A_ref = np.sqrt(4.0 * A_ref / np.pi)
 quad = ShockTrainQuadrature(physics, n_nodes=10)
 
 
-
 def train(M1: float, Re_DA: float) -> tuple[float, float]:
     """(L_s/Dh, p_e/p1) of the stationary train at M1 in the duct scaled to Re_DA."""
     scale = Re_DA * mu1 / (rho1 * M1 * a1 * D_A_ref)  # D_A / D_A_ref
@@ -77,12 +76,27 @@ plt.rcParams.update(
 fig, axes = plt.subplots(1, 2, figsize=(8, 3.6), sharey=True, layout="constrained")
 fig.get_layout_engine().set(w_pad=0.08)
 maps = (
-    (L_Dh, r"$L_{s}/D_h$", LogNorm(vmin=L_Dh.min(), vmax=L_Dh.max()), [1, 2, 3, 5, 8, 12, 20, 30, 50]),
+    (
+        L_Dh,
+        r"$L_{s}/D_h$",
+        LogNorm(vmin=L_Dh.min(), vmax=L_Dh.max()),
+        [1, 2, 3, 5, 8, 12, 20, 30, 50],
+    ),
     (p_e_p1, r"$p_e/p_1$", None, [2, 4, 6, 8, 10, 12]),
 )
 for ax, (field, label, norm, levels) in zip(axes, maps, strict=True):
-    mesh = ax.pcolormesh(M1_RANGE, RE_RANGE, field, cmap="viridis", norm=norm, shading="gouraud", rasterized=True)
-    cs = ax.contour(M1_RANGE, RE_RANGE, field, levels=levels, colors="white", linewidths=0.6)
+    mesh = ax.pcolormesh(
+        M1_RANGE,
+        RE_RANGE,
+        field,
+        cmap="viridis",
+        norm=norm,
+        shading="gouraud",
+        rasterized=True,
+    )
+    cs = ax.contour(
+        M1_RANGE, RE_RANGE, field, levels=levels, colors="white", linewidths=0.6
+    )
     ax.clabel(cs, fmt="%g", fontsize=8)
     cbar = fig.colorbar(mesh, ax=ax, pad=0.02)
     cbar.set_label(label)
@@ -92,8 +106,17 @@ for ax, (field, label, norm, levels) in zip(axes, maps, strict=True):
         cbar.ax.yaxis.set_major_formatter(ScalarFormatter())
     cbar.ax.tick_params(which="both", direction="in")
     for name, M_case, Re_case in (("UMDCI", 1.86, 8.09e5), ("M4BDF", 2.40, 2.88e6)):
-        ax.plot(M_case, Re_case, marker="o", color="red", markersize=4, linestyle="none")
-        ax.annotate(name, (M_case, Re_case), xytext=(4, 4), textcoords="offset points", color="white", fontsize=9)
+        ax.plot(
+            M_case, Re_case, marker="o", color="red", markersize=4, linestyle="none"
+        )
+        ax.annotate(
+            name,
+            (M_case, Re_case),
+            xytext=(4, 4),
+            textcoords="offset points",
+            color="white",
+            fontsize=9,
+        )
     ax.set_yscale("log")
     ax.set_xlabel(r"$M_1$")
     ax.tick_params(which="both", direction="in", top=True, right=True)
@@ -104,7 +127,13 @@ fig.savefig(figdir / "shock_train_quadrature_map.pdf", dpi=600)
 
 ### Lines: L_s/Dh against the imposed backpressure, p_b/p1 = p_e/p1 = RH(M1) ###
 RE_LINES = (1e5, 3e5, 1e6, 3e6, 1e7)
-LINE_STYLES = (("black", "-"), ("red", "-"), ("blue", "-"), ("green", "-"), ("black", "--"))
+LINE_STYLES = (
+    ("black", "-"),
+    ("red", "-"),
+    ("blue", "-"),
+    ("green", "-"),
+    ("black", "--"),
+)
 cases = (("UMDCI", 1.86, 8.09e5), ("M4BDF", 2.40, 2.88e6))
 
 fig, ax = plt.subplots(figsize=(5.6, 4), layout="constrained")
@@ -112,16 +141,26 @@ for Re_DA, (color, ls) in zip(RE_LINES, LINE_STYLES, strict=True):
     L_line, p_line = np.array([train(M1, Re_DA) for M1 in M1_RANGE]).T
     exponent = int(np.floor(np.log10(Re_DA)))
     mantissa = Re_DA / 10**exponent
-    label = rf"$\mathrm{{Re}}_{{D_A}} = {mantissa:g}\times 10^{{{exponent}}}$" if mantissa != 1 else rf"$\mathrm{{Re}}_{{D_A}} = 10^{{{exponent}}}$"
+    label = (
+        rf"$\mathrm{{Re}}_{{D_A}} = {mantissa:g}\times 10^{{{exponent}}}$"
+        if mantissa != 1
+        else rf"$\mathrm{{Re}}_{{D_A}} = 10^{{{exponent}}}$"
+    )
     ax.plot(p_line, L_line, color=color, linestyle=ls, linewidth=0.8, label=label)
 for name, M_case, Re_case in cases:
     L_case, p_case = train(M_case, Re_case)
     ax.plot(p_case, L_case, marker="o", color="red", markersize=4, linestyle="none")
-    ax.annotate(name, (p_case, L_case), xytext=(4, -10), textcoords="offset points", fontsize=9)
+    ax.annotate(
+        name, (p_case, L_case), xytext=(4, -10), textcoords="offset points", fontsize=9
+    )
 
 p_axis = p_e_p1[0]  # p_e/p1 is independent of Re_DA
 top = ax.secondary_xaxis(
-    "top", functions=(lambda p: np.interp(p, p_axis, M1_RANGE), lambda M: np.interp(M, M1_RANGE, p_axis))
+    "top",
+    functions=(
+        lambda p: np.interp(p, p_axis, M1_RANGE),
+        lambda M: np.interp(M, M1_RANGE, p_axis),
+    ),
 )
 top.set_xlabel(r"$M_{1,rel}$")
 top.set_xticks([1.5, 2.0, 2.5, 3.0, 3.5])

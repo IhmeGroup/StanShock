@@ -12,9 +12,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
-from matplotlib.path import Path as MplPath
 from matplotlib.patches import FancyArrowPatch
-
+from matplotlib.path import Path as MplPath
 
 # Geometry (cm and radians).
 L_RP = 24.816
@@ -77,10 +76,7 @@ def _shoulder_y(x_local: np.ndarray) -> np.ndarray:
     s = (x_local - XB1_L) / (XB1_R - XB1_L)
     h = XB1_R - XB1_L
     y_right = LOWER_SLOPE * (XB1_R - XB1)
-    return (
-        (-2.0 * s**3 + 3.0 * s**2) * y_right
-        + (s**3 - s**2) * h * LOWER_SLOPE
-    )
+    return (-2.0 * s**3 + 3.0 * s**2) * y_right + (s**3 - s**2) * h * LOWER_SLOPE
 
 
 def lower_wall_local(x_local: np.ndarray) -> np.ndarray:

@@ -1,12 +1,14 @@
 # nathan laing
+from __future__ import annotations
+
 import pathlib
 import subprocess
 import sys
 from multiprocessing import get_context
 
-import matplotlib
+import matplotlib as mpl
 
-matplotlib.use("Agg")
+mpl.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -28,7 +30,9 @@ m_inf = 4.03
 
 case_dir = pathlib.Path(__file__).resolve().parent
 study_csv = case_dir.parents[1] / "data" / "validation" / "m4bdf_history.csv"
-run_dir = pathlib.Path() / "figures" / "csv" / "m4bdf_nasa" / name  # where m4bdf_nasa.py ran
+run_dir = (
+    pathlib.Path() / "figures" / "csv" / "m4bdf_nasa" / name
+)  # where m4bdf_nasa.py ran
 anim_dir = pathlib.Path() / "figures" / "anim" / "m4bdf_nasa"
 frame_dir = anim_dir / name
 
@@ -39,7 +43,9 @@ def solve_inlet(figdir):
     x_cle = l_rp - l_c * np.cos(theta_c)
     y_cle = h_rp + h_th - l_c * np.sin(theta_c)
     centerbody = np.column_stack(([0.0, l_rp, l_rp + l_iso], [0.0, h_rp, h_rp]))
-    cowl = np.column_stack(([x_cle, l_rp, l_rp + l_iso], [y_cle, h_rp + h_th, h_rp + h_th]))
+    cowl = np.column_stack(
+        ([x_cle, l_rp, l_rp + l_iso], [y_cle, h_rp + h_th, h_rp + h_th])
+    )
     moc = MOCSolution(
         inlet=PlanarInlet(centerbody, cowl),
         Mach=m_inf,
@@ -80,17 +86,31 @@ def plot_frame(n):
         wall_ax.set_zorder(-1)
         ax.set_zorder(1)
         ax.patch.set_visible(False)
-        for x_q, y_q in ((g["x"], g["y_up"]), (g["x"], g["y_low"][n + 1]),
-                         (x_w, y_centerbody), (x_w, y_cowl)):
+        for x_q, y_q in (
+            (g["x"], g["y_up"]),
+            (g["x"], g["y_low"][n + 1]),
+            (x_w, y_centerbody),
+            (x_w, y_cowl),
+        ):
             wall_ax.plot(x_q / h_th, y_q / h_th, color="0.5", linewidth=1.0)
         wall_ax.set_aspect("equal", adjustable="datalim")
         wall_ax.set_yticks([])
     axs[0].axhline(1.0, color="r", linestyle="--")
     label_transform = axs[0].get_xaxis_transform()
-    for x_text, label, color in ((0.5 * l_rp / h_th, "MOC", "b"),
-                                 (0.5 * (l_rp / h_th + s["x"][-1]), "StanShock", "maroon")):
-        axs[0].text(x_text, 1.03, label, color=color, ha="center", va="bottom",
-                    transform=label_transform, clip_on=False)
+    for x_text, label, color in (
+        (0.5 * l_rp / h_th, "MOC", "b"),
+        (0.5 * (l_rp / h_th + s["x"][-1]), "StanShock", "maroon"),
+    ):
+        axs[0].text(
+            x_text,
+            1.03,
+            label,
+            color=color,
+            ha="center",
+            va="bottom",
+            transform=label_transform,
+            clip_on=False,
+        )
     axs[-1].set_xlabel(r"$x/H_{th}$")
     axs[-1].set_xlim(0.0, s["x"][-1])
     fig.suptitle(rf"$t = {t_snap[n] * 1e3:.2f}$ ms")
@@ -99,20 +119,22 @@ def plot_frame(n):
     plt.close(fig)
 
 
-plt.rcParams.update({
-    "text.usetex": True,
-    "font.family": "serif",
-    "font.serif": ["Computer Modern Roman"],
-    "axes.xmargin": 0.0,
-    "axes.ymargin": 0.0,
-    "font.size": 12,
-    "axes.labelsize": 12,
-    "xtick.labelsize": 11,
-    "ytick.labelsize": 11,
-    "legend.fontsize": 10,
-    "figure.figsize": (4, 4),
-    "lines.linewidth": 1.0,
-})
+plt.rcParams.update(
+    {
+        "text.usetex": True,
+        "font.family": "serif",
+        "font.serif": ["Computer Modern Roman"],
+        "axes.xmargin": 0.0,
+        "axes.ymargin": 0.0,
+        "font.size": 12,
+        "axes.labelsize": 12,
+        "xtick.labelsize": 11,
+        "ytick.labelsize": 11,
+        "legend.fontsize": 10,
+        "figure.figsize": (4, 4),
+        "lines.linewidth": 1.0,
+    }
+)
 
 # eager loads: forked workers cannot share an npz
 with np.load(run_dir / "geometry.npz") as f:
@@ -121,7 +143,9 @@ with np.load(run_dir / "shock_history.npz") as f:
     history = dict(f)
 with np.load(run_dir / "probes.npz") as f:
     probes = dict(f)
-h_th, l_rp, h_rp, l_iso, p_inf, T_inf = (g[k] for k in ("h_th", "l_rp", "h_rp", "l_iso", "p_inf", "T_inf"))
+h_th, l_rp, h_rp, l_iso, p_inf, T_inf = (
+    g[k] for k in ("h_th", "l_rp", "h_rp", "l_iso", "p_inf", "T_inf")
+)
 include_flap = bool(history["include_flap"])
 
 # probe pressures and AR against the cfd
@@ -135,21 +159,37 @@ if include_flap:
     on = probes["t_exit"] >= history["t_open"]
     rise = probes["p_exit"][on] / p_inf > p_rise
     if rise.any() and np.any(study["pb_p1"] > p_rise):
-        dt_rise = probes["t_exit"][on][np.argmax(rise)] - t_cfd[np.argmax(study["pb_p1"] > p_rise)]
+        dt_rise = (
+            probes["t_exit"][on][np.argmax(rise)]
+            - t_cfd[np.argmax(study["pb_p1"] > p_rise)]
+        )
         t_cfd = t_cfd + dt_rise
         cfd_label = rf"CFD, $+{dt_rise * 1e3:.1f}$ ms"
-        print(f"cfd shifted by {dt_rise * 1e3:.2f} ms to align the p_b > {p_rise:.0f} p_inf onsets")
+        print(
+            f"cfd shifted by {dt_rise * 1e3:.2f} ms to align the p_b > {p_rise:.0f} p_inf onsets"
+        )
 t_end = max(history["t_end"], t_cfd[-1])
-fig, axs = plt.subplots(2 if include_flap else 1, 1, sharex=True, layout="constrained",
-                        figsize=(4, 6) if include_flap else (4, 4), squeeze=False)
+fig, axs = plt.subplots(
+    2 if include_flap else 1,
+    1,
+    sharex=True,
+    layout="constrained",
+    figsize=(4, 6) if include_flap else (4, 4),
+    squeeze=False,
+)
 ax = axs[0, 0]
 for probe_name, column, color, label in (
     ("exit", "pb_p1", "black", r"$p_b$"),
     ("iso_out", "pOut_p1", "red", "isolator outlet"),
     ("iso_in", "pIn_p1", "blue", "isolator inlet"),
 ):
-    ax.plot(probes[f"t_{probe_name}"] * 1e3, probes[f"p_{probe_name}"] / p_inf, color=color,
-            linewidth=0.8, label=label)
+    ax.plot(
+        probes[f"t_{probe_name}"] * 1e3,
+        probes[f"p_{probe_name}"] / p_inf,
+        color=color,
+        linewidth=0.8,
+        label=label,
+    )
     ax.plot(t_cfd * 1e3, study[column], color=color, ls="--", linewidth=0.8)
 ax.plot([], [], color="black", ls="--", linewidth=0.8, label=cfd_label)
 plot_axes(ax, "" if include_flap else r"$t$ [ms]", r"$p/p_{\infty}$")
@@ -167,25 +207,59 @@ print(f"wrote {out}")
 if movie:
     anim_dir.mkdir(parents=True, exist_ok=True)
     moc_solution, centerbody, cowl = solve_inlet(anim_dir)
-    avg = np.asarray(process_solution(moc_solution, mode="analytical", nx=100, figdir=anim_dir).average_profile)
-    moc = {"M": (avg[:, 0] / h_th, avg[:, 6]), "p": (avg[:, 0] / h_th, avg[:, 3] / p_inf),
-           "T": (avg[:, 0] / h_th, avg[:, 5] / T_inf)}
+    avg = np.asarray(
+        process_solution(
+            moc_solution, mode="analytical", nx=100, figdir=anim_dir
+        ).average_profile
+    )
+    moc = {
+        "M": (avg[:, 0] / h_th, avg[:, 6]),
+        "p": (avg[:, 0] / h_th, avg[:, 3] / p_inf),
+        "T": (avg[:, 0] / h_th, avg[:, 5] / T_inf),
+    }
     x_w = np.unique(np.concatenate((centerbody[:, 0], cowl[:, 0])))
     x_w = x_w[x_w <= l_rp]
-    y_centerbody = np.interp(x_w, centerbody[:, 0], centerbody[:, 1]) - h_rp  # isolator floor at 0
-    y_cowl = np.where(x_w >= cowl[0, 0], np.interp(x_w, cowl[:, 0], cowl[:, 1]), np.nan) - h_rp
+    y_centerbody = (
+        np.interp(x_w, centerbody[:, 0], centerbody[:, 1]) - h_rp
+    )  # isolator floor at 0
+    y_cowl = (
+        np.where(x_w >= cowl[0, 0], np.interp(x_w, cowl[:, 0], cowl[:, 1]), np.nan)
+        - h_rp
+    )
 
-    plt.rcParams.update({key: 18 for key in ("font.size", "axes.titlesize", "axes.labelsize",
-                                             "xtick.labelsize", "ytick.labelsize", "figure.titlesize")})
+    plt.rcParams.update(
+        dict.fromkeys(
+            (
+                "font.size",
+                "axes.titlesize",
+                "axes.labelsize",
+                "xtick.labelsize",
+                "ytick.labelsize",
+                "figure.titlesize",
+            ),
+            18,
+        )
+    )
     csv_files = sorted(run_dir.glob("state_*.csv"))
     t_snap = g["t"][1 : len(csv_files) + 1]
     snapshots = []
     for path in csv_files:
         d = np.genfromtxt(path, delimiter=",", names=True)
-        snapshots.append({"x": d["x"] / h_th, "M": d["mach"], "p": d["p"] / p_inf, "T": d["T"] / T_inf})
+        snapshots.append(
+            {
+                "x": d["x"] / h_th,
+                "M": d["mach"],
+                "p": d["p"] / p_inf,
+                "T": d["T"] / T_inf,
+            }
+        )
     panels = (  # y-limits fixed over the run
         ("M", r"$M$", (0.0, max(4.0, np.ceil(max(s["M"].max() for s in snapshots))))),
-        ("p", r"$p/p_{\infty}$", (0.0, 10.0 * np.ceil(max(s["p"].max() for s in snapshots) / 10.0))),
+        (
+            "p",
+            r"$p/p_{\infty}$",
+            (0.0, 10.0 * np.ceil(max(s["p"].max() for s in snapshots) / 10.0)),
+        ),
         ("T", r"$T/T_{\infty}$", (0.5, np.ceil(max(s["T"].max() for s in snapshots)))),
     )
     frame_dir.mkdir(parents=True, exist_ok=True)
@@ -195,8 +269,27 @@ if movie:
         pool.map(plot_frame, range(len(snapshots)))
     fps = len(snapshots) / playback
     out = case_dir / f"m4bdf_movie_{name}.mp4"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", f"{fps:.6f}",
-                    "-i", str(frame_dir / "frame_%05d.png"), "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)], check=True)
-    print(f"{len(snapshots)} frames, t = {t_snap[0] * 1e3:.2f} to {t_snap[-1] * 1e3:.2f} ms -> {out} "
-          f"({playback:.1f} s at {fps:.2f} fps)")
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-framerate",
+            f"{fps:.6f}",
+            "-i",
+            str(frame_dir / "frame_%05d.png"),
+            "-vf",
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(out),
+        ],
+        check=True,
+    )
+    print(
+        f"{len(snapshots)} frames, t = {t_snap[0] * 1e3:.2f} to {t_snap[-1] * 1e3:.2f} ms -> {out} "
+        f"({playback:.1f} s at {fps:.2f} fps)"
+    )

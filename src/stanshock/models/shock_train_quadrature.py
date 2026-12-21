@@ -69,7 +69,10 @@ class ShockTrainQuadrature:
         self.dY_table = dY_table
 
     def set_thermo_table(self, composition: Array, p: float) -> None:
-        if self.Y_tab is not None and np.max(np.abs(composition - self.Y_tab)) < self.dY_table:
+        if (
+            self.Y_tab is not None
+            and np.max(np.abs(composition - self.Y_tab)) < self.dY_table
+        ):
             return
         n = self.T_tab.size
         state = FluidState(
@@ -134,7 +137,9 @@ class ShockTrainQuadrature:
         ub_e = 2.0 * theta / ((gamma1 + 1.0) * M1_2)
         s_star0 = np.log(1.0 + gamma1 * M1_2 * (1.0 - np.sqrt(ub_e)) / (1.0 + kappa))
         s_e0 = np.log(1.0 + gamma1 * M1_2 * (1.0 - ub_e) / (1.0 + kappa))
-        s_star = secant_root(lambda s: self.core_state(s)[3] - 1.0, s_star0, 1.001 * s_star0)
+        s_star = secant_root(
+            lambda s: self.core_state(s)[3] - 1.0, s_star0, 1.001 * s_star0
+        )
         s_e = secant_root(lambda s: self.core_state(s)[2] - 1.0, s_e0, 1.001 * s_e0)
 
         # Supersonic sinh map: s* - s = eps sinh(mu (1 - tau)/2), Gbar ~ A (s* - s) + B
@@ -169,7 +174,9 @@ class ShockTrainQuadrature:
         tau_sup = self.invert(x_q[sup], self.x_sup)
         s_q[sup] = self.s_star - self.eps * np.sinh(0.5 * self.mu_map * (1.0 - tau_sup))
         tau_sub = self.invert(x_q[~sup], self.x_sub)
-        s_q[~sup] = 0.5 * (self.s_e - self.s_star) * tau_sub + 0.5 * (self.s_e + self.s_star)
+        s_q[~sup] = 0.5 * (self.s_e - self.s_star) * tau_sub + 0.5 * (
+            self.s_e + self.s_star
+        )
         p, u2, AcA, _, _ = self.core_state(s_q)
         return p, u2, AcA
 

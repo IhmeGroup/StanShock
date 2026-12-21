@@ -77,7 +77,11 @@ T_tab = np.linspace(120.0, 1500.0, 277)
 h_tab, gamma_tab, mu_tab = (np.empty_like(T_tab) for _ in range(3))
 for i, T in enumerate(T_tab):
     gas.TPY = T, p1, Y1
-    h_tab[i], gamma_tab[i], mu_tab[i] = gas.enthalpy_mass, gas.cp / gas.cv, gas.viscosity
+    h_tab[i], gamma_tab[i], mu_tab[i] = (
+        gas.enthalpy_mass,
+        gas.cp / gas.cv,
+        gas.viscosity,
+    )
 h1 = np.interp(T1, T_tab, h_tab)
 
 Lambda_p = shock_train.quadrature.Lambda_p
@@ -91,7 +95,7 @@ def lobatto_cumulative(m: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     P[-1] = 1.0
     tau = np.concatenate(([-1.0], Lg.legroots(Lg.legder(P)), [1.0]))
     V = Lg.legvander(tau, m - 1)
-    I = np.column_stack(
+    I = np.column_stack(  # noqa: E741
         [Lg.legval(tau, Lg.legint(np.eye(m)[k], lbnd=-1)) for k in range(m)]
     )
     return tau, V, I @ np.linalg.inv(V)
@@ -113,10 +117,9 @@ def quadrature_profile(M1: float, m: int, xbar: np.ndarray):
         M2 = u**2 / (gamma * R_gas * T)
         D_c = np.sqrt(4.0 * AcA * A0 / np.pi)
         Re_Dc = rho * u * D_c / mu
-        Gbar = (
-            Lambda_p * (2.0 * gamma / (gamma + 1.0)) * np.maximum(M2 - 1.0, 0.0)
-            + C_turb * gamma * M2 * Re_Dc ** (-e_Re)
-        )
+        Gbar = Lambda_p * (2.0 * gamma / (gamma + 1.0)) * np.maximum(
+            M2 - 1.0, 0.0
+        ) + C_turb * gamma * M2 * Re_Dc ** (-e_Re)
         return p, AcA, M2, Gbar
 
     def secant(f, s0, s1):
@@ -167,14 +170,16 @@ def quadrature_profile(M1: float, m: int, xbar: np.ndarray):
         on_panel = (xbar >= x_k[0]) & (xbar <= x_k[-1])
         t = np.interp(xbar[on_panel], x_k, tau)
         for _ in range(5):
-            t = np.clip(t - (Lg.legval(t, c) - xbar[on_panel]) / Lg.legval(t, dc), -1, 1)
+            t = np.clip(
+                t - (Lg.legval(t, c) - xbar[on_panel]) / Lg.legval(t, dc), -1, 1
+            )
         s_q[on_panel] = s_of(t)
         x_a = x_k[-1]
 
     keep = np.isfinite(s_q)
     xbar_out = np.append(xbar[keep], x_a)  # close the curve at reattachment
     s_out = np.append(s_q[keep], s_e)
-    p, AcA, M2, _ = state(s_out)
+    _p, AcA, M2, _ = state(s_out)
     return xbar_out, s_out, np.sqrt(M2), AcA
 
 
@@ -195,26 +200,49 @@ for M1 in MACH_NUMBERS:
     train = get_train_profile(shock_train.quadrature, M1, DX_DH)
     ref = get_train_profile(fine_quadrature, M1, DX_DH)
     s_e = train[1][-1]
-    print(f"M1 = {M1}: L/Dh  ShockTrain({N_FINE}) {ref[0][-1]:.4f}  ShockTrain(10) {train[0][-1]:.4f}")
+    print(
+        f"M1 = {M1}: L/Dh  ShockTrain({N_FINE}) {ref[0][-1]:.4f}  ShockTrain(10) {train[0][-1]:.4f}"
+    )
 
     fig, axes = plt.subplots(3, 1, sharex=True, figsize=(6, 7))
     for m, color in zip(N_LOBATTO, QUAD_COLORS, strict=True):
         quad = quadrature_profile(M1, m, train[0])
         rows = (quad[1] / quad[1][-1], quad[2], quad[3])
         for ax, y in zip(axes, rows, strict=True):
-            ax.plot(quad[0], y, color=color, linewidth=0.7, label=rf"LGL, $m = {m}$ per panel")
-        dp = np.max(np.abs(np.exp(quad[1]) - np.interp(quad[0], ref[0], np.exp(ref[1]))))
-        print(f"  LGL m={m:2d}: L/Dh {quad[0][-1]:.4f}  max|d(p/p1)| vs ShockTrain({N_FINE}) {dp:.1e}")
+            ax.plot(
+                quad[0],
+                y,
+                color=color,
+                linewidth=0.7,
+                label=rf"LGL, $m = {m}$ per panel",
+            )
+        dp = np.max(
+            np.abs(np.exp(quad[1]) - np.interp(quad[0], ref[0], np.exp(ref[1])))
+        )
+        print(
+            f"  LGL m={m:2d}: L/Dh {quad[0][-1]:.4f}  max|d(p/p1)| vs ShockTrain({N_FINE}) {dp:.1e}"
+        )
     rows = (train[1] / s_e, train[2], train[3])
     for ax, y in zip(axes, rows, strict=True):
-        ax.plot(train[0], y, color="k", linewidth=0.5, linestyle="--", zorder=3,
-                label=r"ShockTrain, 10 nodes")
+        ax.plot(
+            train[0],
+            y,
+            color="k",
+            linewidth=0.5,
+            linestyle="--",
+            zorder=3,
+            label=r"ShockTrain, 10 nodes",
+        )
     dp = np.max(np.abs(np.exp(train[1]) - np.interp(train[0], ref[0], np.exp(ref[1]))))
     print(f"  ShockTrain(10): max|d(p/p1)| vs ShockTrain({N_FINE}) {dp:.1e}")
 
     axes[0].set_ylabel(r"$s/s_e = \ln(p/p_1)/\ln(p_e/p_1)$")
     axes[0].secondary_yaxis(
-        "right", functions=(lambda y: np.exp(y * s_e), lambda q: np.log(q) / s_e)
+        "right",
+        functions=(
+            lambda y, s_e=s_e: np.exp(y * s_e),
+            lambda q, s_e=s_e: np.log(q) / s_e,
+        ),
     ).set_ylabel(r"$p/p_1$")
     axes[1].set_ylabel(r"$M$")
     axes[1].axhline(1.0, color="0.4", linestyle=":", linewidth=0.7)
@@ -227,7 +255,9 @@ for M1 in MACH_NUMBERS:
     axes[0].legend(loc="lower right", fontsize=10)
     fig.suptitle(rf"$M_1 = {M1}$")
     fig.tight_layout()
-    fig.savefig(figdir / f"shock_train_quadrature_M{M1:.1f}.png", bbox_inches="tight", dpi=300)
+    fig.savefig(
+        figdir / f"shock_train_quadrature_M{M1:.1f}.png", bbox_inches="tight", dpi=300
+    )
     plt.close(fig)
 
 ### Overlay of all M1 at m = 10 per panel ###
