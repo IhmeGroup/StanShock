@@ -35,11 +35,13 @@ class AreaChange(FastSlowSource):
         if self.geometry.dlnA_dt is not None:
             dlnA_dt: Array | float = self.geometry.dlnA_dt(time, self.x)
             assert isinstance(dlnA_dt, np.ndarray)
-            idx = np.where(dlnA_dt != 0.0)[0]
+            # Interior cells only: ghost cells get no flux update, so an explicit source there grows unbounded.
+            cells = np.arange(self.x.size)[self.geometry.idx_cells]
+            idx = cells[dlnA_dt[cells] != 0.0]
             idx_update_implicit = idx
             self.shape_input_implicit = (len(idx), self.shape_input_implicit[1])
 
-            idx = np.where(dlnA_dt == 0.0)[0]
+            idx = cells[dlnA_dt[cells] == 0.0]
             idx_update_explicit = idx
             self.shape_input_explicit = (len(idx), self.shape_input_explicit[1])
 
