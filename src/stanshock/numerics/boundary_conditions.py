@@ -387,7 +387,7 @@ def set_boundary_conditions(
         elif isinstance(bc, GhostCell | GhostCellPrimitive):
             del default_ghost_layers[bc.location]
 
-    for _, bc in default_ghost_layers.items():
+    for bc in default_ghost_layers.values():
         boundary_conditions.append(bc)
 
     return boundary_conditions
