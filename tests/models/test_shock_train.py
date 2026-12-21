@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from stanshock.models.shock_train import ShockTrain
+from stanshock.system.geometry import initialize_geometry
 
 
 def test_corrective_source_reshapes_density_without_mass_or_species() -> None:
@@ -31,46 +32,33 @@ def test_corrective_source_reshapes_density_without_mass_or_species() -> None:
     )
     state.temperature = physics.get_temperature(state)
     U = physics.primitive_to_conservative(state)
+    assert state.velocity is not None
+    assert state.density is not None
 
     # train from x_sf = 0.05 over cells 1..4; cell 5 is the outlet and is never written
-    x = np.linspace(0.0, 0.5, n)
-    area = lambda _t, x_q: 1.0 + np.asarray(x_q)  # noqa: E731
+    xf = np.linspace(0.0, 0.5, n + 1)
     x_ps = np.linspace(0.0, 0.40, 9)
     rho_ps = np.linspace(1.2, 2.4, 9)
     p_ps = np.linspace(1.0e5, 3.0e5, 9)
-    us, j0, a0 = -5.0, 600.0, area(0.0, 0.05)
+    us = -5.0
+    j0 = 600.0
 
-    model = ShockTrain.__new__(ShockTrain)
-    model.physics = physics
-    model.geometry = SimpleNamespace(
-        area=area, hydraulic_diameter=lambda _t, x_q: np.full(np.shape(x_q), 0.1)
-    )
-    model.boundary_layer = SimpleNamespace(
-        source_implementation=lambda *_a: np.zeros(2 * n)
-    )
-    model.shape_input = model.shape_output = U.shape
-    model.x, model.dx = x, np.full(n, 0.1)
-    model.dx_min, model.track_only, model.c_converge, model.density_clip = (
-        0.1,
-        False,
-        0.1,
-        0.1,
-    )
+    geometry = initialize_geometry(xf, area=1.0 + xf)
+    area = geometry.area
+    a0 = geometry.area(0.0, np.asarray([0.05]))
+
+    boundary_layer = SimpleNamespace(source_implementation=lambda *_a: np.zeros(2 * n))
+
+    model = ShockTrain(boundary_layer, physics=physics, geometry=geometry)
+    # pyrefly: ignore[bad-assignment, method-assign]
+    model.get_shock_foot = lambda *_a: ((0.05, us, 3.0e5), (x_ps, rho_ps, p_ps, j0, a0))
+
+    x = model.x
     tau = (
         2.0
         * model.dx_min
         / np.max(np.abs(state.velocity) + physics.get_sound_speed(state))
     )
-    model.t_sf, model.x_sf, model.us, model.l_s, model.p2p1, model.p_res = (
-        [],
-        [],
-        [],
-        [],
-        [],
-        [],
-    )
-    model.p1, model.acting, model.theta_rho = [], [], []
-    model.get_shock_foot = lambda *_a: ((0.05, us, 3.0e5), (x_ps, rho_ps, p_ps, j0, a0))
 
     rhs = model.source_implementation(0.0, U.ravel(), state, None, None, None).reshape(
         U.shape
@@ -81,20 +69,25 @@ def test_corrective_source_reshapes_density_without_mass_or_species() -> None:
 
     # density reshaped with no net mass, species in each cell's own y_k
     s_rho = rhs[:, 2:].sum(axis=1)
-    v = area(0.0, x) * 0.1
+    v = np.asarray(geometry.area(0.0, x) * 0.1)
     assert abs(np.sum(v * s_rho)) < 1e-12 * np.sum(v * np.abs(s_rho))
     assert np.allclose(rhs[idx, 2:], y[idx] * s_rho[idx, None])
     U_new = U + rhs * tau  # one full relaxation reaches the target
     target = physics.conservative_to_primitive(U_new)
+    assert target.composition is not None
+    assert target.velocity is not None
+    assert target.pressure is not None
     assert np.allclose(target.composition, y)
     rho_q = np.interp(x[idx] - 0.05, x_ps, rho_ps)
-    assert np.allclose(target.velocity[idx], us + j0 * a0 / (rho_q * area(0.0, x[idx])))
+    assert np.allclose(
+        target.velocity[idx], us + j0 * a0 / (rho_q * geometry.area(0.0, x[idx]))
+    )
     assert np.allclose(
         target.pressure[idx], np.interp(x[idx] - 0.05, x_ps, p_ps), rtol=1e-6
     )
 
     # a converging duct (dh dlna/dx = -0.1 * 3/(2 - 3x) < -0.1) only tracks: foot recorded, no source
-    model.geometry.area = lambda _t, x_q: 2.0 - 3.0 * np.asarray(x_q)
+    geometry.area = lambda _t, x_q: 2.0 - 3.0 * np.asarray(x_q)
     rhs = model.source_implementation(1.0, U.ravel(), state, None, None, None)
     assert model.acting == [True, False]
     assert len(model.x_sf) == 2
@@ -103,9 +96,10 @@ def test_corrective_source_reshapes_density_without_mass_or_species() -> None:
     # density_clip: a profile far denser than the flow upstream and lighter at the tail drives the
     # volume-mean correction below zero in the last cell; one theta holds rho_t >= density_clip rho
     # there with no net mass and each cell's own y_k
-    model.geometry.area = area
+    geometry.area = area
     model.density_clip = 0.5
     rho_ps_clip = np.where(x_ps < 0.3, 5.0, 0.2)
+    # pyrefly: ignore[bad-assignment, method-assign]
     model.get_shock_foot = lambda *_a: (
         (0.05, us, 3.0e5),
         (x_ps, rho_ps_clip, p_ps, j0, a0),
