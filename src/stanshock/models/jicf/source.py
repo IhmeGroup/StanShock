@@ -113,7 +113,11 @@ class FuelInjector(RightHandSide):
         # Properties of the first injected fluid particle: [x, mdot, J, rho_inj/rho].
         # The mass flow rate (for reporting), the momentum-flux ratio (the table lookup
         # axis), and the fuel/air density ratio are convected with each parcel.
-        self.fluid_tips = np.array([[self.jicf.x_inj, 0.0, 0.0, 1.0]])
+        self.fluid_tips = np.zeros((3, 4))
+        self.fluid_tips[:, 3] = 1.0
+        self.fluid_tips[:, 0] = self.geometry.xc[
+            self.idx_upstream - 1 : self.idx_upstream + 2
+        ]
 
     @property
     def throttle(self) -> _ThrottleFunction:
@@ -196,14 +200,19 @@ class FuelInjector(RightHandSide):
         xc = self.geometry.xc
         u = self.physics.get_velocity(state)
         x = self.fluid_tips[:, 0]
-        x += dt * make_interp_spline(xc, u, k=1)(x)
+        x[1:] += dt * make_interp_spline(xc, u, k=1)(x[1:])
 
         # Drop fluid tips that have passed the end of the domain
         idx = x < xc[-1]
 
+        # Keep the first tip where it is
+        idx[0] = False
+
         # Emit a new fluid tip, carrying its mass flow rate, momentum-flux ratio, and density ratio
         next_tip = np.array([[self.jicf.x_inj, mdot, J, rho_inj / rho]])
-        self.fluid_tips = np.concatenate([next_tip, self.fluid_tips[idx]], axis=0)
+        self.fluid_tips = np.concatenate(
+            [self.fluid_tips[[0]], next_tip, self.fluid_tips[idx]], axis=0
+        )
 
     def source_implementation(
         self,

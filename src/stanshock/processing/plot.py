@@ -533,7 +533,7 @@ def plot_state(
                 inj.fluid_tips[:, 1] * 1e3 * inj.jicf.n_inj,
                 s=1,
             )
-            mdot_f += float(inj.fluid_tips[0, 1])
+            mdot_f += float(inj.fluid_tips[1, 1])
         phi_tot = mdot_f / mdot_ox * domain.physics.stoich_mass_ratio
         ax.set_title(rf"$\phi={phi_tot:.2f}$")
         ax.set_ymargin(0.1)
