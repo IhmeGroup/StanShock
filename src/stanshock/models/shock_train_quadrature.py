@@ -54,7 +54,7 @@ class ShockTrainQuadrature:
         m = n_nodes
         P_m = np.zeros(m)
         P_m[-1] = 1.0
-        self.tau = np.concatenate(([-1.0], Lg.legroots(Lg.legder(P_m)), [1.0]))
+        self.tau = np.concatenate(([-1.0], Lg.legroots(Lg.legder(P_m)).real, [1.0]))
         self.V = Lg.legvander(self.tau, m - 1)
         I_cum_T = Lg.legval(self.tau, Lg.legint(np.eye(m), lbnd=-1))
         self.Q = np.ascontiguousarray(np.linalg.solve(self.V.T, I_cum_T).T)
