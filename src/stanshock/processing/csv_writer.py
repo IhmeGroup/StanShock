@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -9,6 +10,9 @@ from stanshock.processing.plot import (
     get_plot_cell_mask,
     get_variable_info_map,
 )
+
+if TYPE_CHECKING:
+    from stanshock.components.combustor import Combustor
 
 
 class CSVWriter:
@@ -19,36 +23,51 @@ class CSVWriter:
 
     def __init__(
         self,
-        domain,
-        filename: str | Path,
+        combustor: Combustor | None = None,
+        filename: str | Path | None = None,
         interval: int = 100,
         variables: list[str] | None = None,
         variable_info_map: dict[str, VariableInfo] | None = None,
         region: str = "domain",
+        *,
+        domain: Combustor | None = None,
     ) -> None:
         """
         Initialize CSV writer.
 
         Args:
-            domain: Component instance
+            combustor: Combustor instance.
             filename: Base output CSV file path (will be numbered: filename_00000.csv, etc.)
             interval: Write every 'interval' iterations (0 = never)
-            wall_temperature: Wall temperature for heat flux calculation
+            domain: Backward-compatible alias for ``combustor``.
         """
-        self.domain = domain
+        if combustor is not None and domain is not None:
+            msg = "Pass either 'combustor' or the legacy 'domain' alias, not both."
+            raise TypeError(msg)
+        if combustor is None:
+            combustor = domain
+        if combustor is None:
+            msg = "CSVWriter requires a combustor."
+            raise TypeError(msg)
+        if filename is None:
+            msg = "CSVWriter requires a filename."
+            raise TypeError(msg)
+
+        self.combustor = combustor
+        self.domain = combustor
         self.base_filename = Path(filename)
 
         self.interval = interval
         self.output_counter = 0
-        idx_cells = np.arange(domain.geometry.n_cells)[domain.geometry.idx_cells]
-        idx_plot = get_plot_cell_mask(domain.geometry, region)
+        idx_cells = np.arange(combustor.geometry.n_cells)[combustor.geometry.idx_cells]
+        idx_plot = get_plot_cell_mask(combustor.geometry, region)
         self.idx = idx_cells[idx_plot]
-        self.x = domain.geometry.xc[self.idx]
+        self.x = combustor.geometry.xc[self.idx]
         if variables is None:
             variables = ["x", "rho", "u", "p", "a", "T"]
         self.headers = variables
         if variable_info_map is None:
-            variable_info_map = get_variable_info_map(domain.physics)
+            variable_info_map = get_variable_info_map(combustor.physics)
         self.variable_info_map = variable_info_map
         self.parent = self.base_filename.parent
         self.stem = self.base_filename.stem
@@ -67,11 +86,18 @@ class CSVWriter:
 
     def write_current_state(self) -> None:
         """Write current state to a new numbered CSV file."""
-        state = self.domain.state[self.idx]
+        state = self.combustor.state[self.idx]
 
-        state_matrix = np.column_stack(
-            (self.x, *[self.variable_info_map[v].fun(state) for v in self.headers[1:]])
-        )
+        values = []
+        for variable in self.headers[1:]:
+            variable_info = self.variable_info_map[variable]
+            domain_fun = getattr(variable_info, "domain_fun", None)
+            if domain_fun is None:
+                values.append(variable_info.fun(state))
+            else:
+                values.append(domain_fun(self.combustor, state))
+
+        state_matrix = np.column_stack((self.x, *values))
 
         filename = self.parent / f"{self.stem}_{self.output_counter:05d}{self.suffix}"
         filename.parent.mkdir(parents=True, exist_ok=True)
